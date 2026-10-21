@@ -51,6 +51,22 @@ Develop a portable, battery-powered computer vision system that continuously mon
 
 > **Power Budget Target:** < 1 W average consumption; > 8 hours runtime on a 3000 mAh 3.7 V battery.
 
+### 3.1 Software-Only / Classroom Setup (No Hardware Purchase Required)
+
+This project can be completed entirely in software without buying dedicated hardware:
+
+| Component | Classroom Alternative |
+|---|---|
+| Camera | Laptop webcam, USB webcam, or phone camera streamed via DroidCam / Iriun / IP Webcam |
+| Traffic Light Source | Second monitor, TV, or phone screen displaying traffic light sequences; or pre-recorded videos |
+| Audio Output | Laptop speakers or headphones |
+| Power Measurement | Software profilers: `powerstat` / `powertop` (Linux), `powermetrics` (macOS), Intel Power Gadget / `powercfg` (Windows) |
+
+**Approach:**
+1. Point your webcam at a screen playing traffic light footage (or use a video file as input).
+2. Implement the same detection pipeline (ROI, HSV masking, state machine, audio alert).
+3. Demonstrate energy savings by profiling CPU wattage and utilization before/after optimizations such as frame-rate reduction, resolution downsampling, and ROI-only processing.
+
 ---
 
 ## 4. Software Stack
