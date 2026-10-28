@@ -1,8 +1,10 @@
-# Project 04: Traffic Light Monitor with Audio Alert
+# Project 05: Robot Indoor Mapping (Simulated)
+
+Chosen: Option B | Due: December 8
 
 ## Project Overview
 
-Develop a portable, battery-powered computer vision system that continuously monitors a traffic light via a camera stream, detects transitions from Red to Green, and emits an audible alert. The primary challenge is to minimize energy consumption so the device can operate for extended periods on battery power.
+Autonomous ground robot maps an indoor floor (rooms, hallways, doors) using camera + odometry, avoids static obstacles, and returns to start. All work is done in simulation — no physical hardware required.
 
 ---
 
@@ -10,62 +12,67 @@ Develop a portable, battery-powered computer vision system that continuously mon
 
 | ID | Objective | Priority |
 |---|---|---|
-| O1 | Capture and process live video from a camera | High |
-| O2 | Accurately detect traffic light state (Red / Yellow / Green) | High |
-| O3 | Trigger an audio alert on Red → Green transitions | High |
-| O4 | Minimize power consumption for battery-powered portability | High |
-| O5 | Operate in real-world lighting and weather conditions | Medium |
-| O6 | Provide a simple calibration/setup interface | Medium |
+| O1 | Install and configure ROS2 Humble + Gazebo + TurtleBot3 | High |
+| O2 | Generate a 2D occupancy grid via SLAM Toolbox or RTAB-Map | High |
+| O3 | Label semantic regions (rooms, hallways, doorways, obstacles) from the grid | High |
+| O4 | Navigate autonomously while avoiding static obstacles | High |
+| O5 | Return to initial pose after mapping completes | High |
+| O6 | Profile latency and accuracy under single-core and frame-decimation constraints | Medium |
+| O7 | Produce demo video, annotated map, and brief technical report | Medium |
 
 ---
 
 ## 2. System Architecture
 
 ```
-+----------+     +-------------------+     +------------------+
-|  Camera  | --> |  Image Processor  | --> |  State Detector  |
-+----------+     +-------------------+     +------------------+
-                                                  |
-                                                  v
-+----------+     +-------------------+     +------------------+
-|  Speaker | <-- |  Audio Controller | <-- |  Transition Logic|
-+----------+     +-------------------+     +------------------+
-                                                  |
-                                                  v
-                                        +------------------+
-                                        |  Power Manager   |
-                                        +------------------+
++----------+     +--------------------+     +------------------+
+|  Gazebo  | --> |  TurtleBot3 Burger | --> |  LiDAR + Camera  |
++----------+     +--------------------+     +------------------+
+                                                      |
+                                                      v
++----------+     +--------------------+     +------------------+
+|  Map     | <-- |  SLAM Toolbox      | <-- |  Odometry + Scan |
++----------+     +--------------------+     +------------------+
+       |
+       v
++------------------------+     +------------------+
+| Semantic Post-Processing | --> |  Annotated Map   |
+| (NumPy / OpenCV)         |     +------------------+
++------------------------+
+       |
+       v
++------------------------+     +------------------+
+|  Nav2 / Bug Planner    | --> |  Return-to-Start |
++------------------------+     +------------------+
 ```
 
 ---
 
-## 3. Hardware Requirements
+## 3. Simulation Platform
 
 | Component | Specification | Purpose |
 |---|---|---|
-| Main Board | Raspberry Pi Zero 2 W, ESP32-CAM, or Jetson Nano | Low-power compute platform |
-| Camera | CSI camera module (e.g., OV5647, IMX219) | Video input |
-| Audio Output | Mini speaker or passive buzzer + amplifier | Alert sound |
-| Power | Li-Po battery + boost/buck converter | Portable power supply |
-| Optional | PIR motion sensor | Wake-on-demand to reduce idle power |
+| Robotics Middleware | ROS2 Humble | Node management, topics, TF |
+| Simulator | Gazebo (Ignition or Classic) | Physics + sensor simulation |
+| Robot Model | TurtleBot3 Burger | Wheeled robot with camera + LiDAR plugins |
+| SLAM | SLAM Toolbox or RTAB-Map | 2D occupancy-grid mapping |
+| Navigation | Nav2 (full stack) | Global/local path planning and obstacle avoidance |
 
-> **Power Budget Target:** < 1 W average consumption; > 8 hours runtime on a 3000 mAh 3.7 V battery.
+### 3.1 Fallback Setup (No ROS/Gazebo Required)
 
-### 3.1 Software-Only / Classroom Setup (No Hardware Purchase Required)
+If the primary stack proves too heavy to set up in time:
 
-This project can be completed entirely in software without buying dedicated hardware:
-
-| Component | Classroom Alternative |
+| Component | Fallback Alternative |
 |---|---|
-| Camera | Laptop webcam, USB webcam, or phone camera streamed via DroidCam / Iriun / IP Webcam |
-| Traffic Light Source | Second monitor, TV, or phone screen displaying traffic light sequences; or pre-recorded videos |
-| Audio Output | Laptop speakers or headphones |
-| Power Measurement | Software profilers: `powerstat` / `powertop` (Linux), `powermetrics` (macOS), Intel Power Gadget / `powercfg` (Windows) |
+| Simulator | 2D Python/Pygame discrete-grid simulator with ray-cast camera |
+| SLAM | Dead-reckoning + scan-matching (simple ICP or OpenCV feature-matching) |
+| Navigation | Bug0 / Tangent Bug algorithm in Python |
 
 **Approach:**
-1. Point your webcam at a screen playing traffic light footage (or use a video file as input).
-2. Implement the same detection pipeline (ROI, HSV masking, state machine, audio alert).
-3. Demonstrate energy savings by profiling CPU wattage and utilization before/after optimizations such as frame-rate reduction, resolution downsampling, and ROI-only processing.
+1. Build a 2D grid world in Pygame.
+2. Drive a simulated robot with odometry and ray-cast LiDAR.
+3. Incrementally build an occupancy grid, then apply the same semantic post-processing and navigation logic.
+4. Profile frame latency with/without decimation by skipping every Nth scan.
 
 ---
 
@@ -73,143 +80,158 @@ This project can be completed entirely in software without buying dedicated hard
 
 | Layer | Technology |
 |---|---|
-| OS | Raspberry Pi OS Lite (headless) or FreeRTOS (ESP32) |
-| Language | Python 3 / C++ |
-| Vision | OpenCV, optionally TensorFlow Lite for robust detection |
-| Audio | Pygame / simpleaudio (Python) or PWM buzzer (C++) |
-| Power Mgmt | Linux `sysfs` governors, CPU frequency scaling, display-off |
+| OS | Ubuntu 22.04 (ROS2 Humble) |
+| Language | Python 3 |
+| Robotics | ROS2 Humble, TurtleBot3 packages, SLAM Toolbox, Nav2 |
+| Simulation | Gazebo |
+| Post-processing | NumPy, OpenCV, Matplotlib |
+| Profiling | `taskset`, ROS2 logging, custom frame timers |
 
 ---
 
-## 5. Image Processing Pipeline
+## 5. Mapping Pipeline
 
-### 5.1 Capture
-- Resolution: 320×240 or 640×480 (reduce data for speed & power)
-- Frame rate: 5–10 FPS (sufficient for traffic-light monitoring)
-- Format: YUV or RGB
+### 5.1 Sensor Capture
+- LiDAR scan at 10 Hz (or decimated every Nth frame)
+- Camera image at 10 Hz (optional for visual odometry fallback)
+- Odometry propagated between decimated frames
 
-### 5.2 Region of Interest (ROI)
-- Allow user to define/calibrate the traffic-light bounding box on first run.
-- Process only the ROI to reduce compute.
+### 5.2 SLAM
+- Feed scans + odometry into SLAM Toolbox (or RTAB-Map)
+- Generate 2D occupancy grid in real time
+- Do NOT write SLAM from scratch
 
-### 5.3 Color Detection
-1. Convert ROI to HSV color space.
-2. Apply color masks for Red, Yellow, and Green using tuned thresholds.
-3. Morphological operations (erosion/dilation) to remove noise.
-4. Count non-zero pixels per mask.
-5. Classify state by the dominant mask.
+### 5.3 Semantic Post-Processing
+1. Load occupancy grid in Python / NumPy / OpenCV.
+2. Connected-component analysis to label:
+   - **Rooms** → large enclosed blobs
+   - **Hallways** → thin elongated blobs (high aspect ratio)
+   - **Doorways** → narrow gaps between room blobs
+   - **Obstacles** → small isolated blobs
+3. Optionally dilate/erode to clean noise.
+4. Export annotated visualization.
 
-### 5.4 Robustness Enhancements
-- Brightness/contrast normalization (histogram equalization).
-- Temporal filtering: maintain a state history buffer (e.g., last 5 frames) and use majority voting to reject single-frame flickers.
-- Day/night auto-exposure handling.
+### 5.4 Navigation & Return-to-Start
+- Use Nav2 `NavigateToPose` action to drive to unexplored frontiers.
+- After coverage threshold is reached, send robot back to recorded initial pose.
+- In fallback: implement Bug0 / Tangent Bug and store start coordinates.
 
 ---
 
-## 6. State Machine & Transition Logic
+## 6. State Machine
 
 ```
-States: UNKNOWN → RED → YELLOW → GREEN → RED → ...
+States: INITIALIZE → MAPPING → EXPLORING → RETURNING → COMPLETE
 
-Transition of interest: RED → GREEN
-
-On detected transition:
-    1. Debounce (require 3 consecutive GREEN classifications).
-    2. Trigger audio alert.
-    3. Log timestamp (optional).
-    4. Enter cooldown (e.g., 5 s) to prevent repeated alerts.
+Transitions:
+  INITIALIZE  -> MAPPING     (robot spawned, sensors active)
+  MAPPING     -> EXPLORING   (first occupancy grid received)
+  EXPLORING   -> RETURNING   (coverage threshold met or no frontiers)
+  RETURNING   -> COMPLETE    (pose within tolerance of start)
 ```
 
----
-
-## 7. Audio Alert
-
-- Pre-recorded WAV or synthesized tone (1 kHz beep, 500 ms).
-- Play via onboard PWM, DAC, or amplified speaker.
-- Volume adjustable via configuration.
+On `RETURNING`:
+- Navigate to recorded `(x, y, yaw)` using global planner.
+- Abort with local obstacle avoidance if new obstacles detected.
 
 ---
 
-## 8. Energy Optimization Strategies
+## 7. Edge / Energy Constraint Layer
 
-| Strategy | Implementation | Expected Savings |
+| Strategy | Implementation | Expected Impact |
 |---|---|---|
-| **Frame-rate throttling** | Capture at 5–10 FPS instead of 30 FPS | ~60 % camera + CPU |
-| **ROI processing** | Process only the traffic-light region | ~50 % per-frame compute |
-| **CPU frequency scaling** | Set `ondemand` or `conservative` governor; cap max freq | ~30 % idle + active |
-| **Sleep between frames** | `usleep()` / `time.sleep()` when no motion | Significant idle reduction |
-| **Wake-on-motion (optional)** | PIR sensor wakes system; camera off when idle | ~80 % standby |
-| **Headless operation** | Disable HDMI, GUI, Bluetooth, Wi-Fi (if not needed) | ~0.5 W |
-| **Efficient model** | Use traditional CV (HSV masking) instead of deep learning | Avoids GPU/TPU draw |
-| **Compile hot paths** | Cython or C++ for pixel loops | Faster = shorter wake time |
+| **Single-core limit** | `taskset` or Docker `--cpus=1` | Models constrained compute |
+| **Frame decimation** | Process every Nth LiDAR scan; dead-reckon in between | Lower CPU load, some drift |
+| **Real-time logging** | Log Gazebo real-time factor each second | Quantifies sim slowdown |
+| **Latency profiling** | Timestamps around callback entry/exit | Per-frame cost |
+
+### Metrics to Collect
+- Map completeness (% of floor area covered vs. ground-truth)
+- Map accuracy (wall locations vs. ground-truth grid)
+- Latency per frame (with / without decimation)
+- Real-time factor degradation under 1-core constraint
+- Latency-vs-accuracy tradeoff curve
 
 ---
 
-## 9. Implementation Phases
+## 8. Implementation Phases
 
-### Phase 1: Prototype (Week 1)
-- [ ] Set up dev board and camera.
-- [ ] Implement basic video capture and display.
-- [ ] Implement HSV color masking for R/Y/G.
-- [ ] Manual calibration of ROI and thresholds.
+### Phase 1: Bringup (Week 1)
+- [ ] Install ROS2 Humble + Gazebo + TurtleBot3 packages.
+- [ ] Launch TurtleBot3 in a simple Gazebo world.
+- [ ] Drive manually with teleop; verify topics.
+- [ ] **Checkpoint:** working teleop in simulation.
 
-### Phase 2: Detection & Alert (Week 2)
-- [ ] Build state machine with temporal filtering.
-- [ ] Integrate audio playback on Red → Green.
-- [ ] Test under varied lighting.
-- [ ] Add configuration file for thresholds, ROI, and volume.
+### Phase 2: Single-Room SLAM (Week 2)
+- [ ] Launch SLAM Toolbox with TurtleBot3.
+- [ ] Map a single-room Gazebo world.
+- [ ] Save and inspect first occupancy grid.
+- [ ] **Checkpoint:** saved `.pgm` + `.yaml` map.
 
-### Phase 3: Power Optimization (Week 3)
-- [ ] Profile power consumption with a USB meter.
-- [ ] Implement frame-rate control and sleep logic.
-- [ ] Disable unused peripherals.
-- [ ] Optional: add PIR wake-on-motion.
+### Phase 3: Multi-Room Navigation (Week 3)
+- [ ] Expand to multi-room world.
+- [ ] Integrate Nav2 for autonomous obstacle avoidance.
+- [ ] Verify return-to-start behavior.
+- [ ] **Checkpoint:** autonomous run from start → explore → return.
 
-### Phase 4: Packaging & Testing (Week 4)
-- [ ] Design/print enclosure (battery, board, camera, speaker).
-- [ ] Field test at real traffic light (or simulated setup).
-- [ ] Document setup, calibration, and power figures.
-- [ ] Deliver final codebase and demo video.
+### Phase 4: Semantic + Profiling (Week 4)
+- [ ] Implement semantic post-processing (rooms, hallways, doors).
+- [ ] Implement frame-skip profiler; collect tradeoff data.
+- [ ] Run 1-core constrained trials and generate plots.
+- [ ] **Checkpoint:** annotated map + latency-vs-accuracy plot.
+
+### Phase 5: Demo & Report (Week 5)
+- [ ] Record demo video (screen capture of autonomous mapping run).
+- [ ] Write brief technical report (2–3 pages).
+- [ ] Submit deliverables.
+- [ ] **Checkpoint:** final repo with README, code, video, report.
 
 ---
 
-## 10. Testing Plan
+## 9. Testing Plan
 
 | Test | Method | Pass Criteria |
 |---|---|---|
-| Color accuracy | Hold colored cards in ROI | > 95 % correct classification |
-| Transition detection | Simulate light change with screen/video | Alert fires within 1 s of true transition |
-| False-positive rate | Run 30 min with no state change | Zero false alerts |
-| Power consumption | Inline USB power meter | < 1 W average; > 8 h on battery |
-| Environmental | Test at dawn, noon, dusk, night | Detection remains stable |
+| SLAM quality | Compare saved map to Gazebo world floor plan | Walls align within 1 grid cell |
+| Semantic labels | Visual inspection of annotated map | Rooms, hallways, doors clearly separated |
+| Obstacle avoidance | Place static obstacles in Gazebo; run Nav2 | No collisions during mapping |
+| Return-to-start | Record start pose; measure final pose | Within 0.5 m / 10° of origin |
+| Real-time factor | Log Gazebo RTF during run | > 0.7 on 1 core; > 0.9 on unconstrained |
+| Latency tradeoff | Measure per-frame latency at N = 1, 2, 5, 10 | Plot shows monotonic latency reduction |
 
 ---
 
-## 11. Risks & Mitigations
+## 10. Risks & Mitigations
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| Sun glare / backlight | Missed detections | Use polarizing filter; temporal smoothing |
-| LED flicker (PWM) | Unstable color readings | Longer exposure or frame averaging |
-| Battery dies quickly | Poor portability | Aggressive sleep; larger battery; power profiling |
-| Multiple traffic lights | Confusion | Strict ROI calibration; reject secondary blobs |
-| Rain / snow on lens | Obscured view | Optional wiper or periodic cleaning alert |
+| ROS2/Gazebo install issues | Week 1 delay | Use pre-built Docker image; fallback to Pygame |
+| SLAM Toolbox crashes | No map output | Fallback to ICP scan-matching + OpenCV |
+| Low RTF on single core | Sim too slow to test | Reduce sensor rates; shrink world size |
+| Nav2 configuration complexity | Week 3 delay | Use TurtleBot3 Nav2 bringup launch files |
+| Multi-room Gazebo world build | Time sink | Reuse existing world files from ROS tutorials |
 
 ---
 
-## 12. Deliverables
+## 11. Deliverables
 
-1. Source code repository with modular Python/C++ modules.
-2. `README.md` with hardware list, wiring diagram, and setup instructions.
-3. Calibration utility script (`calibrate.py`).
-4. Power profiling report (`power-report.md`).
-5. Demo video showing real-time operation and alert.
+1. Source code repository with ROS2/Python modules, launch files, and post-processing scripts.
+2. `README.md` with setup instructions and stack overview.
+3. RViz screenshot / final occupancy-grid visualization.
+4. Screen recording of autonomous mapping run.
+5. Annotated map (`annotated_map.png`) with rooms, hallways, and doors labeled.
+6. Brief technical report (`report.pdf` or `report.md`, 2–3 pages):
+   - System architecture diagram
+   - Mapping output + semantic labels
+   - CPU / latency / real-time factor results with/without frame decimation
+   - Brief "spacecraft translation" paragraph (radiation, no gravity, comm-denied)
 
 ---
 
-## 13. Future Enhancements
+## 12. Future Enhancements
 
-- Wireless status logging (Wi-Fi / BLE) to a phone app.
-- Solar panel trickle charging.
-- On-device model upgrade to YOLO / MobileNet for arbitrary traffic-light detection without ROI calibration.
-- Multi-light support (intersections with multiple signals).
+- Dynamic obstacle avoidance (moving actors in Gazebo).
+- 3D voxel mapping with RTAB-Map for multi-floor environments.
+- Sensor fusion with IMU for improved odometry.
+- Deployment to physical TurtleBot3 for real-world validation.
+- Integration with topological graph representations for higher-level planning.
