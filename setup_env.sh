@@ -24,6 +24,9 @@ fi
 # Colcon extensions (if installed)
 export PYTHONWARNINGS=ignore:::setuptools.command.install,ignore:::setuptools.command.easy_install,ignore:::pkg_resources
 
+# TurtleBot3 model selection (required by launch files)
+export TURTLEBOT3_MODEL=burger
+
 echo ""
 echo "Environment ready. Available commands:"
 echo "  ros2                    - ROS2 CLI"
