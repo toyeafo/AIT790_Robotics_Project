@@ -1,1 +1,21 @@
 .venv
+
+# ROS2 workspace build artifacts
+robot_ws/build/
+robot_ws/install/
+robot_ws/log/
+robot_ws/src/*/build/
+robot_ws/src/*/install/
+robot_ws/src/*/log/
+
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
