@@ -197,6 +197,8 @@ On `RETURNING`:
 | Obstacle avoidance | Place static obstacles in Gazebo; run Nav2 | No collisions during mapping |
 | Return-to-start | Record start pose; measure final pose | Within 0.5 m / 10° of origin |
 | Real-time factor | Log Gazebo RTF during run | > 0.7 on 1 core; > 0.9 on unconstrained |
+| Test | Method | Pass Criteria |
+|---|---|---|
 | Latency tradeoff | Measure per-frame latency at N = 1, 2, 5, 10 | Plot shows monotonic latency reduction |
 
 ---
@@ -235,3 +237,17 @@ On `RETURNING`:
 - Sensor fusion with IMU for improved odometry.
 - Deployment to physical TurtleBot3 for real-world validation.
 - Integration with topological graph representations for higher-level planning.
+
+---
+
+## 13. Spacecraft Angle
+
+SLAM and visual odometry are prerequisites for planetary rovers, terrain-relative navigation (lunar/Mars landing), on-orbit servicing, and satellite formation flying. The simulation proves understanding of the algorithmic stack; the edge-profiling layer proves understanding of the resource constraints that matter in orbit.
+
+---
+
+## 14. Fallback Checkpoints (Preserve Working State)
+
+- If ROS2 build fails by end of Week 1: switch immediately to 2D Pygame simulator. A finished fallback beats a broken primary.
+- If SLAM Toolbox crashes: fall back to dead-reckoning + scan-matching (simple ICP or even feature-matching with OpenCV) to build a local map incrementally.
+- Preserve a working checkpoint every weekend. Never break the working demo on a Sunday night.
