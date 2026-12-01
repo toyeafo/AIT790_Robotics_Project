@@ -35,7 +35,7 @@ def generate_launch_description():
     world = os.path.join(
         turtlebot3_gazebo_pkg,
         'worlds',
-        'turtlebot3_world.world'
+        'turtlebot3_house.world'
     )
 
     # Robot model file (for spawning)
