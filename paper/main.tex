@@ -1,35 +1,39 @@
-\documentclass[11pt,a4paper]{article}
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
 
 % Packages
-\usepackage[utf8]{inputenc}
-\usepackage[T1]{fontenc}
-\usepackage{geometry}
-\geometry{margin=1in}
-\usepackage{graphicx}
-\usepackage{amsmath,amssymb}
-\usepackage{booktabs}
 \usepackage{cite}
-\usepackage{hyperref}
-\usepackage{listings}
-\usepackage{xcolor}
-\usepackage{caption}
-\usepackage{subcaption}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
 \usepackage{algorithm}
-\usepackage{algpseudocode}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{hyperref}
 
 % Code listing style
+\usepackage{listings}
 \lstset{
-  basicstyle=\ttfamily\small,
+  basicstyle=\ttfamily\footnotesize,
   frame=single,
   breaklines=true,
   postbreak=\mbox{\textcolor{red}{$\hookrightarrow$}\space},
 }
 
-\title{\textbf{Autonomous Indoor Topological Mapping with Edge-Compute Profiling:\\A Simulation Study Using ROS2 and Gazebo}}
-\author{Toye Anike\\AIT 790 -- Robotics and Autonomous Systems}
-\date{December 2025}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
 
 \begin{document}
+
+\title{Autonomous Indoor Topological Mapping with Edge-Compute Profiling: A Simulation Study Using ROS2 and Gazebo}
+
+\author{
+\IEEEauthorblockN{Toye Anike}
+\IEEEauthorblockA{\textit{Department of Engineering} \\
+\textit{AIT 790 -- Robotics and Autonomous Systems}\\
+December 2025}
+}
 
 \maketitle
 
@@ -37,6 +41,10 @@
 \begin{abstract}
 This paper presents a simulation-based approach to autonomous indoor mapping using a wheeled ground robot equipped with LiDAR and a monocular camera. We implement a complete Simultaneous Localization and Mapping (SLAM) pipeline within ROS2 Lyrical and Gazebo Sim, producing a 2D occupancy grid of an indoor environment. A semantic post-processing layer classifies geometric regions into rooms, hallways, doorways, and obstacles using classical computer vision. The robot explores autonomously, avoids static obstacles, and returns to its initial pose upon completion. Additionally, we profile the algorithm under compute-constrained conditions---specifically, single-core execution and frame decimation---to characterize the latency-versus-accuracy tradeoff relevant to embedded and spaceflight platforms. All development is conducted in simulation on Ubuntu 26.04 (WSL2), with no physical hardware required. The results demonstrate a functional end-to-end autonomy stack suitable for planetary rover analogs and resource-constrained robotics research.
 \end{abstract}
+
+\begin{IEEEkeywords}
+SLAM, occupancy grid, semantic mapping, ROS2, Gazebo, TurtleBot3, edge computing, spacecraft autonomy
+\end{IEEEkeywords}
 
 % =============================================================================
 \section{Introduction}\label{sec:intro}
@@ -65,19 +73,19 @@ All development is performed in simulation on Ubuntu 26.04 LTS (codename \textit
 \centering
 \caption{Software and Simulation Stack}
 \label{tab:stack}
-\begin{tabular}{@{}lll@{}}
+\begin{tabular}{@{}ll@{}}
 \toprule
-\textbf{Layer} & \textbf{Component} & \textbf{Version / Notes} \\
+\textbf{Layer} & \textbf{Component} \\
 \midrule
-Operating System & Ubuntu 26.04 LTS & WSL2 host \\
-Robotics Middleware & ROS2 Lyrical & Full desktop install \\
-Simulator & Gazebo Sim (Jetty) & Physics + sensor simulation \\
-Robot Model & TurtleBot3 Burger & Wheeled, differential-drive \\
-Sensors & HLS-LFCD-LDS LiDAR & 360°, 10 Hz, simulated \\
-SLAM Frontend & SLAM Toolbox & Online synchronous mapping \\
-Navigation & Nav2 (planned) & Global / local path planning \\
-Post-Processing & Python, NumPy, OpenCV & Semantic labeling \\
-Profiling & \texttt{taskset}, custom timers & Latency / accuracy logging \\
+OS & Ubuntu 26.04 LTS (WSL2) \\
+Robotics Middleware & ROS2 Lyrical \\
+Simulator & Gazebo Sim (Jetty) \\
+Robot Model & TurtleBot3 Burger \\
+Sensors & HLS-LFCD-LDS LiDAR \\
+SLAM Frontend & SLAM Toolbox \\
+Navigation & Nav2 (planned) \\
+Post-Processing & Python, NumPy, OpenCV \\
+Profiling & \texttt{taskset}, custom timers \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -88,14 +96,14 @@ We use the \texttt{turtlebot3\_house} Gazebo world, which contains multiple room
 
 \subsection{ROS2--Gazebo Bridge}
 
-A critical integration point is the ROS-Gazebo bridge (\texttt{ros\_gz\_bridge}), which translates messages between ROS2 topics and Gazebo Transport topics. During initial setup, we discovered that the default TurtleBot3 bridge configuration expects \texttt{geometry\_msgs/msg/TwistStamped} on the \texttt{/cmd\_vel} topic, whereas standard ROS teleoperation nodes publish plain \texttt{Twist}. This mismatch caused a silent failure: commands were published but never reached the differential-drive plugin. We resolved it by creating a custom bridge configuration file that uses the standard \texttt{Twist} message, along with a unified launch file that brings up the Gazebo server, GUI, robot spawner, state publisher, and corrected bridge in a single command.
+A critical integration point is the ROS--Gazebo bridge (\texttt{ros\_gz\_bridge}), which translates messages between ROS2 topics and Gazebo Transport topics. During initial setup, we discovered that the default TurtleBot3 bridge configuration expects \texttt{geometry\_msgs/msg/TwistStamped} on the \texttt{/cmd\_vel} topic, whereas standard ROS teleoperation nodes publish plain \texttt{Twist}. This mismatch caused a silent failure: commands were published but never reached the differential-drive plugin. We resolved it by creating a custom bridge configuration file that uses the standard \texttt{Twist} message, along with a unified launch file that brings up the Gazebo server, GUI, robot spawner, state publisher, and corrected bridge in a single command.
 
 % =============================================================================
 \section{Methodology}\label{sec:method}
 
 \subsection{SLAM: Occupancy Grid Mapping}
 
-SLAM is the dual problem of estimating the robot's pose and constructing a map of the environment \\\cite{thrun2005probabilistic}. We adopt the online synchronous SLAM implementation provided by SLAM Toolbox \\\cite{slamtoolbox}, which builds a pose graph from odometry and LiDAR scan matches and optimizes it in real time.
+SLAM is the dual problem of estimating the robot's pose and constructing a map of the environment \cite{thrun2005probabilistic}. We adopt the online synchronous SLAM implementation provided by SLAM Toolbox \cite{slamtoolbox}, which builds a pose graph from odometry and LiDAR scan matches and optimizes it in real time.
 
 The output of SLAM Toolbox is a 2D occupancy grid $M \in \mathbb{R}^{W \times H}$, where each cell $m_{i,j} \in [0, 1]$ encodes the probability that the corresponding spatial region is occupied:
 \begin{equation}
@@ -128,7 +136,7 @@ This yields a \textit{hybrid map}: a metric occupancy grid overlaid with a topol
 
 \subsection{Autonomous Navigation}
 
-After mapping, the robot must navigate autonomously and return to its start pose. We use Nav2 \\\cite{nav2}, the standard ROS2 navigation stack, which provides:
+After mapping, the robot must navigate autonomously and return to its start pose. We use Nav2 \cite{nav2}, the standard ROS2 navigation stack, which provides:
 \begin{itemize}
   \item A global planner (A* or Dijkstra) over the occupancy grid;
   \item A local planner (Dynamic Window Approach or Regulated Pure Pursuit) for obstacle avoidance;
@@ -179,9 +187,9 @@ Figure~\ref{fig:map} shows the saved occupancy grid. Dark pixels correspond to o
 
 \begin{figure}[htbp]
 \centering
-% \includegraphics[width=0.75\columnwidth]{../maps/house_map.png}
-\fbox{\parbox{0.7\columnwidth}{\centering\vspace{2cm}Figure placeholder: house\_map.png\vspace{2cm}}}
-\caption{Occupancy grid generated by SLAM Toolbox for the \texttt{turtlebot3\_house} world. The map was produced during a manual teleoperation run and saved in PGM/YAML format for offline semantic post-processing.}
+% \includegraphics[width=0.9\columnwidth]{../maps/house_map.png}
+\fbox{\parbox{0.8\columnwidth}{\centering\vspace{1.5cm}Figure placeholder: house\_map.png\vspace{1.5cm}}}
+\caption{Occupancy grid generated by SLAM Toolbox for the \texttt{turtlebot3\_house} world.}
 \label{fig:map}
 \end{figure}
 
@@ -217,32 +225,22 @@ We have presented a simulation-based system for autonomous indoor mapping, seman
 \textbf{Stretch goals} include exporting the saved camera trajectory and image stream to an offline 3D Gaussian Splatting reconstruction pipeline, demonstrating awareness of modern volumetric mapping techniques without compromising the core deliverable timeline.
 
 % =============================================================================
-\begin{thebibliography}{9}
+\begin{thebibliography}{00}
 
 \bibitem{thrun2005probabilistic}
-S.~Thrun, W.~Burgard, and D.~Fox,
-\textit{Probabilistic Robotics},
-MIT Press, 2005.
+S.~Thrun, W.~Burgard, and D.~Fox, \textit{Probabilistic Robotics}, MIT Press, 2005.
 
 \bibitem{slamtoolbox}
-S.~Macenski and I.~Jambrecic,
-``SLAM Toolbox: SLAM for the dynamic world,''
-\textit{Journal of Open Source Software}, vol.~5, no.~53, p.~2783, 2020.
+S.~Macenski and I.~Jambrecic, ``SLAM Toolbox: SLAM for the dynamic world,'' \textit{Journal of Open Source Software}, vol.~5, no.~53, p.~2783, 2020.
 
 \bibitem{nav2}
-S.~Macenski \textit{et al.},
-``The Marathon 2: A Navigation System,''
-\textit{IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS)}, 2020.
+S.~Macenski \textit{et al.}, ``The Marathon 2: A Navigation System,'' \textit{IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS)}, 2020.
 
 \bibitem{orb-slam3}
-C.~Campos \textit{et al.},
-``ORB-SLAM3: An Accurate Open-Source Library for Visual, Visual--Inertial and Multi-Map SLAM,''
-\textit{IEEE Transactions on Robotics}, vol.~37, no.~6, pp.~1874--1890, 2021.
+C.~Campos \textit{et al.}, ``ORB-SLAM3: An Accurate Open-Source Library for Visual, Visual--Inertial and Multi-Map SLAM,'' \textit{IEEE Transactions on Robotics}, vol.~37, no.~6, pp.~1874--1890, 2021.
 
 \bibitem{gaussian-splatting}
-B.~Kerbl \textit{et al.},
-``3D Gaussian Splatting for Real-Time Radiance Field Rendering,''
-\textit{ACM Transactions on Graphics (SIGGRAPH)}, vol.~42, no.~4, 2023.
+B.~Kerbl \textit{et al.}, ``3D Gaussian Splatting for Real-Time Radiance Field Rendering,'' \textit{ACM Transactions on Graphics (SIGGRAPH)}, vol.~42, no.~4, 2023.
 
 \end{thebibliography}
 
