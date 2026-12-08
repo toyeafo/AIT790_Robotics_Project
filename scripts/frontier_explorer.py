@@ -14,11 +14,12 @@ Usage:
     # In another terminal:
     ros2 launch slam_toolbox online_sync_launch.py use_sim_time:=true
     # In another terminal:
-    python3 scripts/frontier_explorer.py
+    python3 scripts/frontier_explorer.py [--linear-speed 0.3] [--min-frontier-distance 0.8]
 
 Author: Toye Anike
 """
 
+import argparse
 import math
 import rclpy
 from rclpy.node import Node
@@ -29,24 +30,34 @@ import numpy as np
 import cv2
 
 
+def parse_cli_args():
+    parser = argparse.ArgumentParser(description='Frontier explorer')
+    parser.add_argument('--linear-speed', type=float, default=0.15, help='Forward speed (m/s)')
+    parser.add_argument('--angular-speed', type=float, default=0.5, help='Turn speed (rad/s)')
+    parser.add_argument('--min-obstacle-dist', type=float, default=0.35, help='Obstacle avoidance distance (m)')
+    parser.add_argument('--min-frontier-distance', type=float, default=0.5, help='Ignore frontiers closer than this (m)')
+    parser.add_argument('--goal-tolerance', type=float, default=0.3, help='Goal reach tolerance (m)')
+    parser.add_argument('--update-period', type=float, default=2.0, help='Replan interval (s)')
+    return parser.parse_args()
+
+
 class FrontierExplorer(Node):
-    def __init__(self):
+    def __init__(self, cli_args):
         super().__init__('frontier_explorer')
 
         # --- Parameters ---
-        self.declare_parameter('linear_speed', 0.15)
-        self.declare_parameter('angular_speed', 0.5)
-        self.declare_parameter('min_obstacle_dist', 0.35)
-        self.declare_parameter('frontier_min_size', 10)
-        self.declare_parameter('goal_tolerance', 0.3)
-        self.declare_parameter('update_period', 2.0)
+        self.linear_speed = cli_args.linear_speed
+        self.angular_speed = cli_args.angular_speed
+        self.min_obstacle_dist = cli_args.min_obstacle_dist
+        self.min_frontier_distance = cli_args.min_frontier_distance
+        self.goal_tolerance = cli_args.goal_tolerance
+        self.update_period = cli_args.update_period
+        self.frontier_min_size = 10
 
-        self.linear_speed = self.get_parameter('linear_speed').value
-        self.angular_speed = self.get_parameter('angular_speed').value
-        self.min_obstacle_dist = self.get_parameter('min_obstacle_dist').value
-        self.frontier_min_size = self.get_parameter('frontier_min_size').value
-        self.goal_tolerance = self.get_parameter('goal_tolerance').value
-        self.update_period = self.get_parameter('update_period').value
+        self.get_logger().info(
+            f'Params: speed={self.linear_speed}, turn={self.angular_speed}, '
+            f'obs={self.min_obstacle_dist}, frontier_min={self.min_frontier_distance}m'
+        )
 
         # --- State ---
         self.map_data = None
@@ -135,11 +146,18 @@ class FrontierExplorer(Node):
         return centroids
 
     def pick_frontier(self, centroids: list) -> tuple:
-        """Pick the nearest frontier to current pose."""
+        """Pick the nearest frontier to current pose (ignoring those too close)."""
         if not centroids or self.current_pose is None:
             return None
         x, y, _ = self.current_pose
-        best = min(centroids, key=lambda c: (c[0]-x)**2 + (c[1]-y)**2)
+        # Filter out frontiers that are too close (already explored)
+        far_enough = [
+            c for c in centroids
+            if math.hypot(c[0]-x, c[1]-y) >= self.min_frontier_distance
+        ]
+        if not far_enough:
+            return None
+        best = min(far_enough, key=lambda c: (c[0]-x)**2 + (c[1]-y)**2)
         return best
 
     # -------------------------------------------------------------------------
@@ -287,9 +305,10 @@ class FrontierExplorer(Node):
         self.cmd_pub.publish(cmd)
 
 
-def main(args=None):
-    rclpy.init(args=args)
-    node = FrontierExplorer()
+def main():
+    cli_args = parse_cli_args()
+    rclpy.init(args=None)
+    node = FrontierExplorer(cli_args)
     try:
         rclpy.spin(node)
     except KeyboardInterrupt:
