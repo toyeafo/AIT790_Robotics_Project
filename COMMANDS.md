@@ -16,7 +16,7 @@ This sets:
 - ROS2 Lyrical (`/opt/ros/lyrical`)
 - `TURTLEBOT3_MODEL=burger`
 - Gazebo Jetty paths
-
+networkingMode=mirrored
 ---
 
 ## Phase 1: Launch the Simulation (Terminal 1)

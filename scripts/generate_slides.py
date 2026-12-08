@@ -14,8 +14,8 @@ from PIL import Image
 # ---------------------------------------------------------------------------
 PROJECT_DIR = Path("/home/toye/Projects/AIT790_Robotics_Project")
 MAPS_DIR = PROJECT_DIR / "maps"
-PGM_PATH = MAPS_DIR / "house_map.pgm"
-PNG_PATH = MAPS_DIR / "house_map.png"
+PGM_PATH = MAPS_DIR / "autonomous_final_map.pgm"
+PNG_PATH = MAPS_DIR / "autonomous_final_map.png"
 OUTPUT_DIR = PROJECT_DIR / "presentation"
 OUTPUT_DIR.mkdir(exist_ok=True)
 
@@ -53,20 +53,25 @@ SLIDES = [
         ],
     },
     {
-        "title": "Slide 2: Current State & Week 1 Results",
+        "title": "Slide 2: Current State & Week 2 Results",
         "body": [
-            "Environment Setup: ROS2 Lyrical + Gazebo Jetty on Ubuntu 26.04 (WSL2)",
+            "Environment: ROS2 Lyrical + Gazebo Jetty on Ubuntu 26.04 (WSL2)",
             "TurtleBot3 packages, SLAM Toolbox, Nav2 installed and verified",
             "",
-            "Major Hurdle Overcome - Message Type Mismatch:",
+            "Major Fix - Message Type Mismatch:",
             "  - Gazebo bridge expected TwistStamped on /cmd_vel",
             "  - Standard ROS teleop publishes Twist",
             "  - Fix: custom burger_bridge_fixed.yaml + unified bringup launch",
             "",
-            "First Deliverable - Live SLAM Map Generated",
-            "  - Robot teleoperated through turtlebot3_house world",
-            "  - SLAM Toolbox produced 2D occupancy grid in real time",
-            "  - Map saved as house_map.pgm / house_map.yaml",
+            "Autonomous Frontier Exploration Implemented:",
+            "  - Python frontier-explorer node detects frontiers on SLAM map",
+            "  - Drives to nearest frontier with reactive obstacle avoidance",
+            "  - Explores until no frontiers remain",
+            "",
+            "Deliverable - Autonomous SLAM Map Generated:",
+            "  - Robot explored turtlebot3_house without keyboard input",
+            "  - Map saved as autonomous_final_map.pgm / .yaml",
+            "  - Shows rooms, hallways, doorways, and furniture obstacles",
             "",
             "Sensor Verification:",
             "  /scan   (LiDAR)      ~10 Hz  [OK]",
@@ -75,7 +80,7 @@ SLIDES = [
             "  /cmd_vel (bridge sub)          [OK]",
         ],
         "image": str(PNG_PATH) if PNG_PATH and PNG_PATH.exists() else None,
-        "image_caption": "First occupancy grid: turtlebot3_house world",
+        "image_caption": "Autonomous map: turtlebot3_house explored by frontier algorithm",
     },
     {
         "title": "Slide 3: Roadmap to December 8",
