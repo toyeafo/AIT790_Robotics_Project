@@ -183,6 +183,7 @@ The following milestones have been achieved across Week~1 (setup and manual tele
   \item \textbf{Autonomous frontier exploration:} A Python frontier-exploration node was developed and deployed. It detects frontiers (boundaries between known and unknown space) on the SLAM occupancy grid, classifies them via connected-component analysis (OpenCV), and drives the robot toward the nearest valid frontier using reactive obstacle avoidance from LiDAR. The node iterates until no frontiers remain above a configurable size threshold.
   \item \textbf{Autonomous map:} The final occupancy grid produced by the fully autonomous run is shown in Figure~\ref{fig:map}. The robot explored multiple rooms and hallways without keyboard input. Dark pixels correspond to obstacles (walls, furniture); light pixels to free space; gray pixels to unexplored regions.
   \item \textbf{Sensor validation:} LiDAR (/scan) streams at $\sim$10~Hz; odometry (/odom) at $\sim$30~Hz; TF tree and joint states correctly published throughout the run.
+  \item \textbf{3D point cloud reconstruction:} Accumulating 2D LiDAR scans projected into the odometry frame yields a dense 3D point cloud of the explored environment (Figure~\ref{fig:cloud}). Voxel-grid downsampling ($0.05$~m) produces a compact PLY file suitable for meshing and visualization, providing a bridge toward volumetric mapping techniques such as 3D Gaussian Splatting.
 \end{itemize}
 
 Figure~\ref{fig:map} shows the saved occupancy grid after the autonomous run.
@@ -192,6 +193,13 @@ Figure~\ref{fig:map} shows the saved occupancy grid after the autonomous run.
 \includegraphics[width=0.95\columnwidth]{../maps/autonomous_final_map.png}
 \caption{Occupancy grid produced by autonomous frontier exploration in the \texttt{turtlebot3\_house} world. Dark pixels denote obstacles (walls, furniture); light pixels denote free space; gray pixels denote unexplored regions. The robot entered rooms, traversed hallways, and returned to near its starting pose without human intervention.}
 \label{fig:map}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\columnwidth]{../maps/pointcloud_3d.png}
+\caption{3D point cloud reconstructed from accumulated LiDAR scans during the autonomous run. Each 2D scan was projected into the odometry frame using the instantaneous robot pose, then voxel-downsampled. The resulting cloud captures the spatial geometry of rooms, hallways, and obstacles in metric 3D space.}
+\label{fig:cloud}
 \end{figure}
 
 \subsection{Observations}
@@ -223,7 +231,7 @@ We have presented a simulation-based system for autonomous indoor mapping, seman
   \item Final demo video and technical report submission (December~8).
 \end{enumerate}
 
-\textbf{Stretch goals} include exporting the saved camera trajectory and image stream to an offline 3D Gaussian Splatting reconstruction pipeline. Modern approaches such as 3D Gaussian Splatting and neural radiance fields (NeRFs) can fuse the SLAM pose graph and camera frames into a photorealistic volumetric model, providing a compelling visualization layer and a bridge toward real-world deployment on platforms equipped with higher-fidelity sensors.
+\textbf{Stretch goals} include exporting the saved camera trajectory and image stream to an offline 3D Gaussian Splatting reconstruction pipeline. Modern approaches such as 3D Gaussian Splatting and neural radiance fields (NeRFs) can fuse the SLAM pose graph and camera frames into a photorealistic volumetric model. In this work, we demonstrated a first step toward that goal by accumulating projected 2D LiDAR scans into a dense 3D point cloud (Figure~\ref{fig:cloud}), providing a compelling spatial visualization and a foundation for future NeRF/Gaussian-Splatting research.
 
 % =============================================================================
 \begin{thebibliography}{00}
