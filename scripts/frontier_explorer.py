@@ -24,7 +24,7 @@ import rclpy
 from rclpy.node import Node
 from nav_msgs.msg import OccupancyGrid, Odometry
 from sensor_msgs.msg import LaserScan
-from geometry_msgs.msg import Twist
+from geometry_msgs.msg import Twist, TwistStamped
 import numpy as np
 import cv2
 
@@ -59,7 +59,7 @@ class FrontierExplorer(Node):
         self._logged_waiting = False
 
         # --- Publishers / Subscribers ---
-        self.cmd_pub = self.create_publisher(Twist, '/cmd_vel', 10)
+        self.cmd_pub = self.create_publisher(TwistStamped, '/cmd_vel', 10)
         self.create_subscription(OccupancyGrid, '/map', self.map_callback, 10)
         self.create_subscription(Odometry, '/odom', self.odom_callback, 10)
         self.create_subscription(LaserScan, '/scan', self.scan_callback, 10)
@@ -162,12 +162,12 @@ class FrontierExplorer(Node):
             sector = np.concatenate([self.scan_ranges[idx_start:], self.scan_ranges[:idx_end]])
         return float(np.min(sector)) if len(sector) > 0 else float('inf')
 
-    def obstacle_avoidance_twist(self) -> Twist:
+    def obstacle_avoidance_twist(self) -> TwistStamped:
         """
         Reactive obstacle avoidance using LiDAR sectors.
-        Returns Twist to avoid obstacles while generally heading toward goal.
+        Returns TwistStamped to avoid obstacles while generally heading toward goal.
         """
-        cmd = Twist()
+        cmd = TwistStamped()
         if self.scan_ranges is None:
             return cmd
 
@@ -180,24 +180,27 @@ class FrontierExplorer(Node):
         # Simple reactive logic
         if d_front < self.min_obstacle_dist:
             # Obstacle ahead — turn toward more open side
-            cmd.linear.x = 0.0
+            cmd.twist.linear.x = 0.0
             if d_left > d_right:
-                cmd.angular.z = self.angular_speed
+                cmd.twist.angular.z = self.angular_speed
             else:
-                cmd.angular.z = -self.angular_speed
+                cmd.twist.angular.z = -self.angular_speed
         elif d_left < self.min_obstacle_dist * 0.8:
             # Too close on left — veer right
-            cmd.linear.x = self.linear_speed * 0.5
-            cmd.angular.z = -self.angular_speed * 0.7
+            cmd.twist.linear.x = self.linear_speed * 0.5
+            cmd.twist.angular.z = -self.angular_speed * 0.7
         elif d_right < self.min_obstacle_dist * 0.8:
             # Too close on right — veer left
-            cmd.linear.x = self.linear_speed * 0.5
-            cmd.angular.z = self.angular_speed * 0.7
+            cmd.twist.linear.x = self.linear_speed * 0.5
+            cmd.twist.angular.z = self.angular_speed * 0.7
         else:
             # Clear ahead — drive forward
-            cmd.linear.x = self.linear_speed
-            cmd.angular.z = 0.0
+            cmd.twist.linear.x = self.linear_speed
+            cmd.twist.angular.z = 0.0
 
+        # Fill header with current time and frame
+        cmd.header.stamp = self.get_clock().now().to_msg()
+        cmd.header.frame_id = 'base_link'
         return cmd
 
     def heading_to_goal(self) -> float:
@@ -208,14 +211,14 @@ class FrontierExplorer(Node):
         gx, gy = self.goal_xy
         return math.atan2(gy - y, gx - x)
 
-    def drive_toward_goal(self) -> Twist:
+    def drive_toward_goal(self) -> TwistStamped:
         """
         Combine goal-seeking with obstacle avoidance.
         """
         cmd = self.obstacle_avoidance_twist()
 
         # If no immediate obstacle, steer toward goal
-        if abs(cmd.angular.z) < 0.1 and cmd.linear.x > 0:
+        if abs(cmd.twist.angular.z) < 0.1 and cmd.twist.linear.x > 0:
             desired_yaw = self.heading_to_goal()
             x, y, yaw = self.current_pose
             yaw_error = desired_yaw - yaw
@@ -226,7 +229,8 @@ class FrontierExplorer(Node):
                 yaw_error += 2 * math.pi
 
             # Add a gentle turn toward goal
-            cmd.angular.z = np.clip(yaw_error * 1.5, -self.angular_speed, self.angular_speed)
+            cmd.twist.angular.z = np.clip(yaw_error * 1.5, -self.angular_speed, self.angular_speed)
+            cmd.header.stamp = self.get_clock().now().to_msg()
 
         return cmd
 
@@ -272,9 +276,13 @@ class FrontierExplorer(Node):
         if self.state == 'DRIVING':
             cmd = self.drive_toward_goal()
         elif self.state == 'DONE':
-            cmd = Twist()  # Stop
+            cmd = TwistStamped()
+            cmd.header.stamp = self.get_clock().now().to_msg()
+            cmd.header.frame_id = 'base_link'
         else:
-            cmd = Twist()
+            cmd = TwistStamped()
+            cmd.header.stamp = self.get_clock().now().to_msg()
+            cmd.header.frame_id = 'base_link'
 
         self.cmd_pub.publish(cmd)
 
