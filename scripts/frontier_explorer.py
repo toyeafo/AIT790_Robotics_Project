@@ -56,6 +56,7 @@ class FrontierExplorer(Node):
         self.goal_xy = None
         self.state = 'IDLE'  # IDLE, DRIVING, GOAL_REACHED, DONE
         self.last_update_time = self.get_clock().now()
+        self._logged_waiting = False
 
         # --- Publishers / Subscribers ---
         self.cmd_pub = self.create_publisher(Twist, '/cmd_vel', 10)
@@ -237,7 +238,9 @@ class FrontierExplorer(Node):
         dt = (now - self.last_update_time).nanoseconds / 1e9
 
         if self.map_data is None or self.current_pose is None or self.scan_ranges is None:
-            self.get_logger().info_once('Waiting for all sensors...', throttle_duration_sec=5.0)
+            if not self._logged_waiting:
+                self.get_logger().info('Waiting for /map, /odom, /scan before starting exploration...')
+                self._logged_waiting = True
             return
 
         # --- Replan frontiers periodically ---
