@@ -30,10 +30,6 @@ export PYTHONWARNINGS=ignore:::setuptools.command.install,ignore:::setuptools.co
 # TurtleBot3 model selection (required by launch files)
 export TURTLEBOT3_MODEL=burger
 
-# Fix for WSL2 mirrored networking mode: use shared-memory DDS transport
-# instead of UDP multicast (which fails in mirrored mode)
-export FASTRTPS_DEFAULT_PROFILES_FILE=/home/toye/Projects/AIT790_Robotics_Project/fastdds_shm.xml
-
 echo ""
 echo "Environment ready. Available commands:"
 echo "  ros2                    - ROS2 CLI"
