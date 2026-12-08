@@ -10,6 +10,9 @@ else
     echo "✗ ROS2 Lyrical not found at /opt/ros/lyrical/setup.bash"
 fi
 
+# Prevent stale RMW overrides from previous failed sessions
+unset RMW_IMPLEMENTATION
+
 # Gazebo Jetty (gz-sim)
 if [ -f /usr/share/gz/gz-completion.bash ]; then
     source /usr/share/gz/gz-completion.bash 2>/dev/null
