@@ -16,7 +16,6 @@ This sets:
 - ROS2 Lyrical (`/opt/ros/lyrical`)
 - `TURTLEBOT3_MODEL=burger`
 - Gazebo Jetty paths
-networkingMode=mirrored
 ---
 
 ## Phase 1: Launch the Simulation (Terminal 1)
@@ -163,6 +162,13 @@ source /home/toye/Projects/AIT790_Robotics_Project/setup_env.sh
 python3 /home/toye/Projects/AIT790_Robotics_Project/scripts/frontier_explorer.py
 ```
 
+**Optional: Speed up with parameters**
+
+```bash
+source /home/toye/Projects/AIT790_Robotics_Project/setup_env.sh
+python3 /home/toye/Projects/AIT790_Robotics_Project/scripts/frontier_explorer.py --linear-speed 0.3 --angular-speed 0.6 --min-frontier-distance 0.8
+```
+
 **What it does:**
 - Subscribes to `/map` from SLAM Toolbox
 - Detects frontiers (edges between known and unknown space)
@@ -185,6 +191,107 @@ ros2 run nav2_map_server map_saver_cli -f /home/toye/Projects/AIT790_Robotics_Pr
 
 ---
 
+## Phase 7: Save Final Autonomous Map
+
+After the autonomous run stops, save the occupancy grid:
+
+```bash
+source /home/toye/Projects/AIT790_Robotics_Project/setup_env.sh
+mkdir -p /home/toye/Projects/AIT790_Robotics_Project/maps
+ros2 run nav2_map_server map_saver_cli -f /home/toye/Projects/AIT790_Robotics_Project/maps/autonomous_final_map
+```
+
+Convert `.pgm` to `.png` for embedding in papers and presentations:
+
+```bash
+python3 -c "from PIL import Image; img = Image.open('/home/toye/Projects/AIT790_Robotics_Project/maps/autonomous_final_map.pgm'); img.save('/home/toye/Projects/AIT790_Robotics_Project/maps/autonomous_final_map.png')"
+```
+
+---
+
+## Phase 8: 3D Point Cloud from LiDAR
+
+Accumulate 2D LiDAR scans + odometry poses into a dense 3D PLY file:
+
+```bash
+source /home/toye/Projects/AIT790_Robotics_Project/setup_env.sh
+python3 /home/toye/Projects/AIT790_Robotics_Project/scripts/lidar_pointcloud_builder.py
+```
+
+Let it run while the robot explores. **Press Ctrl-C** when done. It saves:
+
+```
+maps/autonomous_pointcloud.ply
+```
+
+**View interactively with PyVista:**
+
+```bash
+python3 -c "
+import pyvista as pv
+cloud = pv.read('/home/toye/Projects/AIT790_Robotics_Project/maps/autonomous_pointcloud.ply')
+cloud.plot(point_size=3, color='lightblue', background='black', show_axes=True)
+"
+```
+
+**Convert to PNG screenshot:**
+
+```bash
+python3 -c "
+import pyvista as pv
+cloud = pv.read('/home/toye/Projects/AIT790_Robotics_Project/maps/autonomous_pointcloud.ply')
+plotter = pv.Plotter(off_screen=True, window_size=(800, 600))
+plotter.add_points(cloud, point_size=3, color='lightblue')
+plotter.camera_position = 'xy'
+plotter.show(screenshot='/home/toye/Projects/AIT790_Robotics_Project/maps/pointcloud_3d.png')
+"
+```
+
+**Generate rotating 3D demo video:**
+
+```bash
+python3 -c "
+import pyvista as pv
+cloud = pv.read('/home/toye/Projects/AIT790_Robotics_Project/maps/autonomous_pointcloud.ply')
+plotter = pv.Plotter(off_screen=True, window_size=(1920, 1080))
+plotter.add_points(cloud, point_size=2, color='lightblue')
+plotter.open_movie('/home/toye/Projects/AIT790_Robotics_Project/maps/demo_3d_flythrough.mp4', framerate=30)
+for angle in range(0, 360, 2):
+    plotter.camera.azimuth = angle
+    plotter.write_frame()
+plotter.close()
+"
+```
+
+---
+
+## Phase 9: Generate Final Presentation
+
+Regenerate the 9-slide deck (requires `python-pptx` and `fpdf2`):
+
+```bash
+cd /home/toye/Projects/AIT790_Robotics_Project
+python3 scripts/generate_slides.py
+```
+
+Outputs:
+- `presentation/final_presentation.pdf`
+- `presentation/final_presentation.pptx`
+
+---
+
+## Phase 10: Compile the Research Paper
+
+```bash
+cd /home/toye/Projects/AIT790_Robotics_Project/paper
+pdflatex -interaction=nonstopmode main.tex
+pdflatex -interaction=nonstopmode main.tex
+```
+
+Output: `paper/main.pdf` (4 pages, IEEE two-column)
+
+---
+
 ## Troubleshooting Quick Reference
 
 | Symptom | Cause | Fix |
@@ -195,6 +302,10 @@ ros2 run nav2_map_server map_saver_cli -f /home/toye/Projects/AIT790_Robotics_Pr
 | No `/odom` or `/tf` topics | Robot not spawned | Run spawn command (Phase 1) |
 | SLAM drops scans / "timestamp earlier than transform cache" | SLAM started before robot moved | Move robot first, then start SLAM (Phase 6, Step 1) |
 | `ros2 topic hz` shows warnings | WSL2 ROS2 daemon cache | Use `ros2 topic echo --once` instead |
+| `ModuleNotFoundError: No module named 'em'` | Missing ROS2 Python deps | `python3 -m pip install --user --break-system-packages empy lark pyyaml imageio imageio[ffmpeg]` |
+| `python3` runs `.venv` Python and breaks ROS2 | `.venv` in PATH ahead of system | Use `/usr/bin/python3` explicitly, or deactivate `.venv` |
+| Explorer spins in place | Frontier too close to robot | Add `--min-frontier-distance 0.8` |
+| `ros2 topic list` empty after WSL restart | `mirrored` networking mode breaks DDS | Remove `networkingMode=mirrored` from `.wslconfig`; restart WSL |
 
 ---
 
@@ -205,6 +316,9 @@ ros2 run nav2_map_server map_saver_cli -f /home/toye/Projects/AIT790_Robotics_Pr
 | Environment setup | `/home/toye/Projects/AIT790_Robotics_Project/setup_env.sh` |
 | Working maps | `/home/toye/Projects/AIT790_Robotics_Project/maps/` |
 | Frontier explorer | `/home/toye/Projects/AIT790_Robotics_Project/scripts/frontier_explorer.py` |
+| Point cloud builder | `/home/toye/Projects/AIT790_Robotics_Project/scripts/lidar_pointcloud_builder.py` |
+| Slide generator | `/home/toye/Projects/AIT790_Robotics_Project/scripts/generate_slides.py` |
 | Launches | `/home/toye/Projects/AIT790_Robotics_Project/launch/` |
 | Paper (LaTeX) | `/home/toye/Projects/AIT790_Robotics_Project/paper/main.tex` |
 | Presentations | `/home/toye/Projects/AIT790_Robotics_Project/presentation/` |
+| 3D demo video | `/home/toye/Projects/AIT790_Robotics_Project/maps/demo_3d_flythrough.mp4` |
